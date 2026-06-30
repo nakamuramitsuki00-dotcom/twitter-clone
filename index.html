@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>つぶやき</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; min-height: 100vh; }
+
+    header {
+      background: #1da1f2;
+      color: white;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.15);
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; }
+    #user-info { font-size: 0.85rem; display: flex; align-items: center; gap: 10px; }
+    #logout-btn {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.5);
+      color: white;
+      padding: 5px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+    #logout-btn:hover { background: rgba(255,255,255,0.3); }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 20px 16px; }
+
+    /* 認証フォーム */
+    #auth-section {
+      background: white;
+      border-radius: 12px;
+      padding: 32px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-top: 20px;
+    }
+    #auth-section h2 { text-align: center; color: #1da1f2; margin-bottom: 24px; font-size: 1.4rem; }
+    .tabs { display: flex; margin-bottom: 24px; border-bottom: 2px solid #e1e8ed; }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      cursor: pointer;
+      color: #657786;
+      font-weight: 600;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: color 0.2s;
+    }
+    .tab.active { color: #1da1f2; border-bottom-color: #1da1f2; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; margin-bottom: 6px; color: #14171a; font-size: 0.9rem; font-weight: 500; }
+    .form-group input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid #e1e8ed;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-group input:focus { border-color: #1da1f2; }
+    .btn-primary {
+      width: 100%;
+      padding: 11px;
+      background: #1da1f2;
+      color: white;
+      border: none;
+      border-radius: 25px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover { background: #1991db; }
+    .btn-primary:disabled { background: #9acde8; cursor: not-allowed; }
+    .error-msg { color: #e0245e; font-size: 0.85rem; margin-top: 10px; text-align: center; }
+
+    /* ツイート投稿 */
+    #tweet-form {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 16px;
+    }
+    #tweet-form textarea {
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      font-size: 1.1rem;
+      color: #14171a;
+      min-height: 80px;
+      font-family: inherit;
+    }
+    #tweet-form textarea::placeholder { color: #aab8c2; }
+    .tweet-form-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid #e1e8ed;
+      padding-top: 10px;
+      margin-top: 8px;
+    }
+    #char-count { color: #657786; font-size: 0.85rem; }
+    #char-count.over { color: #e0245e; }
+    #tweet-submit {
+      padding: 8px 20px;
+      background: #1da1f2;
+      color: white;
+      border: none;
+      border-radius: 25px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #tweet-submit:hover { background: #1991db; }
+    #tweet-submit:disabled { background: #9acde8; cursor: not-allowed; }
+
+    /* ツイート一覧 */
+    #timeline { display: flex; flex-direction: column; gap: 12px; }
+    .tweet-card {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .tweet-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 8px;
+    }
+    .tweet-username { font-weight: 700; color: #14171a; }
+    .tweet-time { color: #657786; font-size: 0.8rem; }
+    .tweet-content { color: #14171a; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .delete-btn {
+      background: none;
+      border: none;
+      color: #e0245e;
+      cursor: pointer;
+      font-size: 0.8rem;
+      padding: 2px 8px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .tweet-card:hover .delete-btn { opacity: 1; }
+
+    #loading { text-align: center; color: #657786; padding: 40px; }
+    #no-tweets { text-align: center; color: #aab8c2; padding: 40px; font-size: 1rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🐦 つぶやき</h1>
+  <div id="user-info" style="display:none">
+    <span id="username-display"></span>
+    <button id="logout-btn">ログアウト</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- 認証セクション -->
+  <div id="auth-section">
+    <h2>つぶやきへようこそ</h2>
+    <div class="tabs">
+      <div class="tab active" data-tab="login">ログイン</div>
+      <div class="tab" data-tab="signup">新規登録</div>
+    </div>
+
+    <div id="login-form">
+      <div class="form-group">
+        <label>メールアドレス</label>
+        <input type="email" id="login-email" placeholder="example@email.com">
+      </div>
+      <div class="form-group">
+        <label>パスワード</label>
+        <input type="password" id="login-password" placeholder="パスワード">
+      </div>
+      <button class="btn-primary" id="login-btn">ログイン</button>
+      <p class="error-msg" id="login-error"></p>
+    </div>
+
+    <div id="signup-form" style="display:none">
+      <div class="form-group">
+        <label>ユーザー名</label>
+        <input type="text" id="signup-username" placeholder="ユーザー名（英数字）">
+      </div>
+      <div class="form-group">
+        <label>メールアドレス</label>
+        <input type="email" id="signup-email" placeholder="example@email.com">
+      </div>
+      <div class="form-group">
+        <label>パスワード（6文字以上）</label>
+        <input type="password" id="signup-password" placeholder="パスワード">
+      </div>
+      <button class="btn-primary" id="signup-btn">登録</button>
+      <p class="error-msg" id="signup-error"></p>
+    </div>
+  </div>
+
+  <!-- タイムラインセクション -->
+  <div id="timeline-section" style="display:none">
+    <div id="tweet-form">
+      <textarea id="tweet-content" placeholder="いまどうしてる？" maxlength="280"></textarea>
+      <div class="tweet-form-footer">
+        <span id="char-count">0 / 280</span>
+        <button id="tweet-submit" disabled>つぶやく</button>
+      </div>
+    </div>
+    <div id="loading">読み込み中...</div>
+    <div id="timeline"></div>
+    <div id="no-tweets" style="display:none">まだつぶやきがありません。最初のつぶやきをしてみよう！</div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = '__SUPABASE_URL__';
+  const SUPABASE_ANON_KEY = '__SUPABASE_ANON_KEY__';
+
+  const { createClient } = supabase;
+  const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  let currentUser = null;
+  let currentProfile = null;
+
+  // --- 認証タブ切り替え ---
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const which = tab.dataset.tab;
+      document.getElementById('login-form').style.display = which === 'login' ? '' : 'none';
+      document.getElementById('signup-form').style.display = which === 'signup' ? '' : 'none';
+    });
+  });
+
+  // --- ログイン ---
+  document.getElementById('login-btn').addEventListener('click', async () => {
+    const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const errEl = document.getElementById('login-error');
+    errEl.textContent = '';
+    if (!email || !password) { errEl.textContent = 'メールとパスワードを入力してください'; return; }
+    const btn = document.getElementById('login-btn');
+    btn.disabled = true;
+    btn.textContent = 'ログイン中...';
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+    btn.textContent = 'ログイン';
+    if (error) errEl.textContent = 'ログインに失敗しました: ' + error.message;
+  });
+
+  // --- 新規登録 ---
+  document.getElementById('signup-btn').addEventListener('click', async () => {
+    const username = document.getElementById('signup-username').value.trim();
+    const email = document.getElementById('signup-email').value.trim();
+    const password = document.getElementById('signup-password').value;
+    const errEl = document.getElementById('signup-error');
+    errEl.textContent = '';
+    if (!username || !email || !password) { errEl.textContent = '全ての項目を入力してください'; return; }
+    if (!/^[a-zA-Z0-9_]+$/.test(username)) { errEl.textContent = 'ユーザー名は英数字とアンダースコアのみ使用できます'; return; }
+    const btn = document.getElementById('signup-btn');
+    btn.disabled = true;
+    btn.textContent = '登録中...';
+    const { error } = await client.auth.signUp({
+      email, password,
+      options: { data: { username } }
+    });
+    btn.disabled = false;
+    btn.textContent = '登録';
+    if (error) errEl.textContent = '登録に失敗しました: ' + error.message;
+    else errEl.style.color = '#1da1f2', errEl.textContent = '登録しました！自動でログインします...';
+  });
+
+  // --- ログアウト ---
+  document.getElementById('logout-btn').addEventListener('click', () => client.auth.signOut());
+
+  // --- ツイート文字数カウント ---
+  document.getElementById('tweet-content').addEventListener('input', function() {
+    const len = this.value.length;
+    const counter = document.getElementById('char-count');
+    counter.textContent = len + ' / 280';
+    counter.className = len > 280 ? 'over' : '';
+    document.getElementById('tweet-submit').disabled = len === 0 || len > 280;
+  });
+
+  // --- ツイート投稿 ---
+  document.getElementById('tweet-submit').addEventListener('click', async () => {
+    const content = document.getElementById('tweet-content').value.trim();
+    if (!content || !currentProfile) return;
+    const btn = document.getElementById('tweet-submit');
+    btn.disabled = true;
+    const { error } = await client.from('tweets').insert({ user_id: currentProfile.id, content });
+    if (error) { alert('投稿に失敗しました: ' + error.message); }
+    else {
+      document.getElementById('tweet-content').value = '';
+      document.getElementById('char-count').textContent = '0 / 280';
+      loadTweets();
+    }
+    btn.disabled = false;
+  });
+
+  // --- ツイート一覧取得 ---
+  async function loadTweets() {
+    document.getElementById('loading').style.display = '';
+    document.getElementById('no-tweets').style.display = 'none';
+    document.getElementById('timeline').innerHTML = '';
+
+    const { data, error } = await client
+      .from('tweets')
+      .select('*, profiles(username)')
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    document.getElementById('loading').style.display = 'none';
+
+    if (error || !data) { console.error(error); return; }
+    if (data.length === 0) { document.getElementById('no-tweets').style.display = ''; return; }
+
+    const tl = document.getElementById('timeline');
+    data.forEach(tweet => {
+      const card = document.createElement('div');
+      card.className = 'tweet-card';
+      const time = new Date(tweet.created_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const isOwn = currentProfile && tweet.user_id === currentProfile.id;
+      card.innerHTML = `
+        <div class="tweet-header">
+          <span class="tweet-username">@${tweet.profiles?.username || '不明'}</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="tweet-time">${time}</span>
+            ${isOwn ? `<button class="delete-btn" data-id="${tweet.id}">削除</button>` : ''}
+          </div>
+        </div>
+        <div class="tweet-content">${escapeHtml(tweet.content)}</div>
+      `;
+      tl.appendChild(card);
+    });
+
+    document.querySelectorAll('.delete-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('このつぶやきを削除しますか？')) return;
+        await client.from('tweets').delete().eq('id', btn.dataset.id);
+        loadTweets();
+      });
+    });
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // --- 認証状態の変化を監視 ---
+  client.auth.onAuthStateChange(async (event, session) => {
+    if (session?.user) {
+      currentUser = session.user;
+      const { data: profile } = await client.from('profiles').select('*').eq('id', currentUser.id).single();
+      currentProfile = profile;
+      document.getElementById('auth-section').style.display = 'none';
+      document.getElementById('timeline-section').style.display = '';
+      document.getElementById('user-info').style.display = '';
+      document.getElementById('username-display').textContent = '@' + (profile?.username || '');
+      loadTweets();
+    } else {
+      currentUser = null;
+      currentProfile = null;
+      document.getElementById('auth-section').style.display = '';
+      document.getElementById('timeline-section').style.display = 'none';
+      document.getElementById('user-info').style.display = 'none';
+    }
+  });
+
+  // リアルタイム更新
+  client.channel('tweets').on('postgres_changes', { event: '*', schema: 'public', table: 'tweets' }, () => {
+    if (currentUser) loadTweets();
+  }).subscribe();
+</script>
+</body>
+</html>
